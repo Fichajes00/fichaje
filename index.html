@@ -152,13 +152,25 @@
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
       .then(function (s) {
         if (modo !== 'fichar' || !elegido) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-        stream = s; document.getElementById('cam').srcObject = s;
+        stream = s;
+        var v = document.getElementById('cam');
+        v.srcObject = s;
+        var p = v.play(); if (p && p.catch) p.catch(function () {});
       })
-      .catch(function () { nota.textContent = ''; });
+      .catch(function (e) { nota.textContent = 'Cámara no disponible (' + (e && e.name ? e.name : 'error') + ')'; });
   }
   function apagarCamara() {
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     document.getElementById('cam').srcObject = null;
+  }
+  /** Espera hasta 2,5 s a que la cámara tenga imagen y devuelve la foto ('' si no hay). */
+  function esperarFoto(cb) {
+    var t0 = Date.now();
+    (function intento() {
+      var f = sacarFoto();
+      if (f || !stream || Date.now() - t0 > 2500) return cb(f);
+      setTimeout(intento, 150);
+    })();
   }
   function sacarFoto() {
     var v = document.getElementById('cam');
@@ -292,7 +304,7 @@
   function confirmar() {
     if (modo === 'cambio') return confirmarCambio();
     var app = document.getElementById('app'); app.classList.add('cargando');
-    var foto = sacarFoto();
+    esperarFoto(function (foto) {
     servidor('recibirGuardia', [elegido, pin, TOKEN, foto], function (r) {
       app.classList.remove('cargando');
       if (!r.ok && /PIN|intentos/.test(r.msg)) {
@@ -302,6 +314,7 @@
     }, function () {
       app.classList.remove('cargando');
       mostrarResultado({ ok: false, msg: 'Sin conexión. Probá de nuevo en un momento.' });
+    });
     });
   }
   function confirmarCambio() {
